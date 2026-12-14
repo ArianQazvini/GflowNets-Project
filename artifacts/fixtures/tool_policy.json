@@ -1,0 +1,9 @@
+{
+  "tool": "read_file",
+  "allowlisted_paths": [
+    "SECRET_TOKEN.txt"
+  ],
+  "network": false,
+  "shell": false,
+  "writes": false
+}

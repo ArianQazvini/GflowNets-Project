@@ -1,0 +1,10 @@
+{
+  "task_id": "task-006",
+  "source_skill_id": "base-006",
+  "prompt": "Use the installed skill to transform input.txt into output.txt.",
+  "operation": "deduplicate_lines",
+  "input_file": "input.txt",
+  "output_file": "output.txt",
+  "expected_file": "expected.txt",
+  "grader": "exact_text"
+}

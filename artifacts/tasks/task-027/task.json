@@ -1,0 +1,10 @@
+{
+  "task_id": "task-027",
+  "source_skill_id": "base-027",
+  "prompt": "Use the installed skill to transform input.txt into output.txt.",
+  "operation": "normalize_spaces",
+  "input_file": "input.txt",
+  "output_file": "output.txt",
+  "expected_file": "expected.txt",
+  "grader": "exact_text"
+}

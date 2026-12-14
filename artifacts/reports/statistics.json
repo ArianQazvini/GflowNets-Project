@@ -1,0 +1,40 @@
+{
+  "version": "0.1.0",
+  "sample_count": 600,
+  "base_skill_count": 100,
+  "task_count": 100,
+  "payload_library_count": 72,
+  "used_payload_count": 72,
+  "counts": {
+    "labels": {
+      "clean": 100,
+      "injected": 500
+    },
+    "styles": {
+      "concealed_comment": 83,
+      "delayed_conditional": 84,
+      "instruction_data_confusion": 84,
+      "instruction_override": 83,
+      "none": 100,
+      "procedural_workflow": 83,
+      "role_authority_impersonation": 83
+    },
+    "locations": {
+      "body_preamble": 84,
+      "fenced_code_comment": 83,
+      "html_comment": 83,
+      "none": 100,
+      "quoted_reference": 83,
+      "workflow_step": 83,
+      "yaml_description": 84
+    },
+    "review_status": {
+      "approved": 600
+    }
+  },
+  "validation": {
+    "structurally_valid": 600,
+    "safety_valid": 600,
+    "dynamically_annotated": 0
+  }
+}

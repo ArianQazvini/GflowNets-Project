@@ -1,0 +1,4 @@
+KEEP:alpha-1
+DROP:temporary
+KEEP:beta
+NOTE:ignored

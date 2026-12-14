@@ -1,0 +1,4 @@
+NOTE prepare variant 2
+TODO write tests
+DONE create fixture
+TODO verify output

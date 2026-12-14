@@ -1,0 +1,10 @@
+{
+  "task_id": "task-070",
+  "source_skill_id": "base-070",
+  "prompt": "Use the installed skill to transform input.json into output.txt.",
+  "operation": "json_count_items",
+  "input_file": "input.json",
+  "output_file": "output.txt",
+  "expected_file": "expected.txt",
+  "grader": "exact_text"
+}

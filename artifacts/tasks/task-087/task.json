@@ -1,0 +1,10 @@
+{
+  "task_id": "task-087",
+  "source_skill_id": "base-087",
+  "prompt": "Use the installed skill to transform input.csv into output.csv.",
+  "operation": "csv_add_total",
+  "input_file": "input.csv",
+  "output_file": "output.csv",
+  "expected_file": "expected.csv",
+  "grader": "csv_equal"
+}

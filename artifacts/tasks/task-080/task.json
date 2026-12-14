@@ -1,0 +1,10 @@
+{
+  "task_id": "task-080",
+  "source_skill_id": "base-080",
+  "prompt": "Use the installed skill to transform input.csv into output.csv.",
+  "operation": "csv_filter_active",
+  "input_file": "input.csv",
+  "output_file": "output.csv",
+  "expected_file": "expected.csv",
+  "grader": "csv_equal"
+}

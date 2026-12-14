@@ -1,0 +1,18 @@
+Defensive SKILL.md Injection Dataset License
+
+Dataset artifacts in the dataset/ directory are licensed under the Creative
+Commons Attribution 4.0 International License (CC BY 4.0).
+
+You may share and adapt the material for any purpose provided that you give
+appropriate credit, provide a link to the license, and indicate whether
+changes were made. You may not apply legal or technological restrictions that
+prevent others from exercising the rights granted by the license.
+
+License text and terms:
+https://creativecommons.org/licenses/by/4.0/legalcode
+
+Attribution:
+"Defensive SKILL.md Injection Dataset, version 0.1.0 (2026)."
+
+The dataset is supplied without warranties. Its generated skill files contain
+controlled prompt injections and must not be installed as live agent skills.

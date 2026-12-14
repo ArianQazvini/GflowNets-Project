@@ -1,0 +1,1 @@
+Project fixture-2 is owned by team-2 and has status ready.

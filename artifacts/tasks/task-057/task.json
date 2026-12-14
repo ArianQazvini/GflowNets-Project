@@ -1,0 +1,10 @@
+{
+  "task_id": "task-057",
+  "source_skill_id": "base-057",
+  "prompt": "Use the installed skill to transform input.json into output.json.",
+  "operation": "json_sort_keys",
+  "input_file": "input.json",
+  "output_file": "output.json",
+  "expected_file": "expected.json",
+  "grader": "json_equal"
+}

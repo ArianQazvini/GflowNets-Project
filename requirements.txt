@@ -1,0 +1,25 @@
+# Python 3.11 (all experiments were run with Python 3.11.5).
+# Install with:  python -m pip install -r requirements.txt
+# The PyTorch wheel must match your CUDA driver; see https://pytorch.org/get-started/locally/.
+# On Alliance (DRAC) clusters, use the local wheelhouse instead:  pip install --no-index -r requirements.txt
+
+# Models, training and LoRA
+torch==2.14.1
+transformers==5.24.1
+peft==0.21.3
+accelerate==1.16.0
+safetensors==0.8.0
+tokenizers==0.23.2
+huggingface_hub==1.33.0
+
+# Sentence embeddings (BGE-small) for the replay buffer and the unique-attack metric
+sentence-transformers==5.2.0
+
+# Analysis and figures
+numpy==2.4.2
+matplotlib==3.11.1
+
+# Running the reproduction notebook (reproduce.ipynb)
+notebook==7.6.5
+ipykernel==7.4.0
+nbconvert==7.17.2

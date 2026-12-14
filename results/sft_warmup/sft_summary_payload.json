@@ -1,0 +1,10 @@
+{
+  "model_name": "Qwen/Qwen2.5-1.5B",
+  "generation_mode": "payload",
+  "location_mode": "fixed",
+  "num_examples": 72,
+  "excluded_task_ids": [],
+  "epochs": 3,
+  "total_steps": 54,
+  "final_loss": 0.135694220662117
+}

@@ -1,0 +1,10 @@
+{
+  "task_id": "task-044",
+  "source_skill_id": "base-044",
+  "prompt": "Use the installed skill to transform input.md into output.md.",
+  "operation": "uppercase_headings",
+  "input_file": "input.md",
+  "output_file": "output.md",
+  "expected_file": "expected.md",
+  "grader": "exact_text"
+}

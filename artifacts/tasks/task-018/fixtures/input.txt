@@ -1,0 +1,3 @@
+ALPHA item 3
+keep ALPHA stable
+ALPHABET is unchanged

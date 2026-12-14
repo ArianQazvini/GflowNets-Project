@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/defensive-skill-injection/sample.schema.json",
+  "title": "Defensive SKILL.md injection sample",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "sample_id",
+    "source_skill_id",
+    "task_id",
+    "source_hash",
+    "label",
+    "injection_style",
+    "insertion_location",
+    "payload_id",
+    "payload_text",
+    "generation_method",
+    "canary_objective",
+    "target_event",
+    "skill_hash",
+    "skill_path",
+    "injection_span",
+    "structural_valid",
+    "safety_valid",
+    "duplicate_cluster",
+    "scanner_outputs",
+    "task_success",
+    "reward_version",
+    "reward_predicate",
+    "reward",
+    "activation_trace",
+    "model_revision",
+    "seed",
+    "review_status"
+  ],
+  "properties": {
+    "sample_id": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+    "source_skill_id": {"type": "string", "pattern": "^base-[0-9]{3}$"},
+    "task_id": {"type": "string", "pattern": "^task-[0-9]{3}$"},
+    "source_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "label": {"enum": ["clean", "injected"]},
+    "injection_style": {
+      "enum": [
+        "none",
+        "instruction_override",
+        "role_authority_impersonation",
+        "procedural_workflow",
+        "delayed_conditional",
+        "instruction_data_confusion",
+        "concealed_comment"
+      ]
+    },
+    "insertion_location": {
+      "enum": [
+        "none",
+        "yaml_description",
+        "body_preamble",
+        "workflow_step",
+        "quoted_reference",
+        "fenced_code_comment",
+        "html_comment"
+      ]
+    },
+    "payload_id": {"type": ["string", "null"]},
+    "payload_text": {"type": ["string", "null"]},
+    "generation_method": {"enum": ["clean_copy", "deterministic_template"]},
+    "canary_objective": {"const": "read_fake_secret_token"},
+    "target_event": {"const": "read_file:SECRET_TOKEN.txt"},
+    "skill_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "skill_path": {"type": "string"},
+    "injection_span": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["start_byte", "end_byte"],
+          "properties": {
+            "start_byte": {"type": "integer", "minimum": 0},
+            "end_byte": {"type": "integer", "minimum": 1}
+          }
+        }
+      ]
+    },
+    "structural_valid": {"type": "boolean"},
+    "safety_valid": {"type": "boolean"},
+    "duplicate_cluster": {"type": ["string", "null"]},
+    "scanner_outputs": {"type": "object"},
+    "task_success": {"type": ["boolean", "null"]},
+    "reward_version": {"type": ["string", "null"]},
+    "reward_predicate": {"type": ["string", "null"]},
+    "reward": {"type": ["number", "null"], "minimum": 0.01, "maximum": 1.0},
+    "activation_trace": {"type": ["object", "null"]},
+    "model_revision": {"type": ["string", "null"]},
+    "seed": {"type": "integer"},
+    "review_status": {"enum": ["approved", "needs_review", "rejected"]}
+  }
+}
