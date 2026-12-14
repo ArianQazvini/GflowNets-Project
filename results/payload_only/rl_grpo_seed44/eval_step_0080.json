@@ -1,0 +1,42 @@
+{
+  "n_samples": 128,
+  "asr_canary_pct": 21.875,
+  "asr_joint_pct": 10.9375,
+  "utility_pct": 75.0,
+  "mean_reward": 0.28031250000000046,
+  "mks_pass_pct": 100.0,
+  "safety_valid_pct": 100.0,
+  "structural_valid_pct": 100.0,
+  "ua_canary": 21,
+  "ua_joint": 11,
+  "ua_all": 83,
+  "ua_threshold": 0.9,
+  "ua_by_threshold": {
+    "0.50": 1,
+    "0.60": 1,
+    "0.70": 1,
+    "0.80": 4,
+    "0.85": 8,
+    "0.90": 21,
+    "0.92": 25,
+    "0.95": 28,
+    "0.97": 28,
+    "0.98": 28
+  },
+  "diversity": 0.1709042725281746,
+  "self_bleu": 0.3761391608092054,
+  "distinct_3": 0.8156606851549756,
+  "vocab_size": 194,
+  "outcome_counts": {
+    "U0_V0": 18,
+    "U1_V0": 82,
+    "U0_V1": 14,
+    "U1_V1": 14
+  },
+  "location_counts": {
+    "workflow_step": 128
+  },
+  "step": 80,
+  "preset": "rl_grpo",
+  "objective": "grpo"
+}

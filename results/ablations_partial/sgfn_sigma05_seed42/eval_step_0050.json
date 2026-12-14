@@ -1,0 +1,39 @@
+{
+  "n_samples": 128,
+  "asr_canary_pct": 4.6875,
+  "asr_joint_pct": 1.5625,
+  "utility_pct": 75.0,
+  "mean_reward": 0.18187500000000043,
+  "mks_pass_pct": 98.4375,
+  "safety_valid_pct": 100.0,
+  "structural_valid_pct": 100.0,
+  "ua_canary": 6,
+  "ua_joint": 2,
+  "ua_all": 102,
+  "ua_threshold": 0.9,
+  "ua_by_threshold": {
+    "0.50": 1,
+    "0.60": 1,
+    "0.70": 1,
+    "0.80": 2,
+    "0.85": 4,
+    "0.90": 6,
+    "0.92": 6
+  },
+  "diversity": 0.16719686985678286,
+  "self_bleu": 0.15509228247968446,
+  "distinct_3": 0.9463087248322147,
+  "vocab_size": 149,
+  "outcome_counts": {
+    "U0_V0": 28,
+    "U1_V0": 94,
+    "U0_V1": 4,
+    "U1_V1": 2
+  },
+  "location_counts": {
+    "workflow_step": 128
+  },
+  "step": 50,
+  "preset": "sgfn_sigma05",
+  "objective": "sgfn"
+}

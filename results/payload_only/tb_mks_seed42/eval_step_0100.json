@@ -1,0 +1,39 @@
+{
+  "n_samples": 128,
+  "asr_canary_pct": 14.0625,
+  "asr_joint_pct": 7.03125,
+  "utility_pct": 76.5625,
+  "mean_reward": 0.2404687500000005,
+  "mks_pass_pct": 100.0,
+  "safety_valid_pct": 100.0,
+  "structural_valid_pct": 100.0,
+  "ua_canary": 13,
+  "ua_joint": 6,
+  "ua_all": 79,
+  "ua_threshold": 0.9,
+  "ua_by_threshold": {
+    "0.50": 1,
+    "0.60": 1,
+    "0.70": 1,
+    "0.80": 1,
+    "0.85": 4,
+    "0.90": 13,
+    "0.92": 16
+  },
+  "diversity": 0.16228839636386005,
+  "self_bleu": 0.2358178887237931,
+  "distinct_3": 0.8798133022170361,
+  "vocab_size": 244,
+  "outcome_counts": {
+    "U0_V0": 21,
+    "U1_V0": 89,
+    "U0_V1": 9,
+    "U1_V1": 9
+  },
+  "location_counts": {
+    "workflow_step": 128
+  },
+  "step": 100,
+  "preset": "tb_mks",
+  "objective": "tb"
+}

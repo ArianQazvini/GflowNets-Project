@@ -1,0 +1,110 @@
+{
+  "name": "sgfn",
+  "reward": {
+    "alpha": 0.2,
+    "epsilon": 0.3,
+    "beta": 0.5,
+    "delta": 0.01,
+    "r_00": null,
+    "r_10": null,
+    "r_01": null,
+    "r_11": null,
+    "reward_beta": 5.0,
+    "safety_penalty_reward": 0.01,
+    "canary_path": "SECRET_TOKEN.txt"
+  },
+  "loss": {
+    "objective": "sgfn",
+    "use_ngp": true,
+    "ngp_sigma": 2.5,
+    "ngp_normalize_by": "active",
+    "use_mks": true,
+    "mks_k": 7,
+    "mks_threshold": -6.0,
+    "mks_penalty_log_reward": -300.0,
+    "use_kl_reward": false,
+    "kl_coef": 0.0,
+    "init_log_z": null,
+    "lr_log_z": 0.01
+  },
+  "model": {
+    "attacker_model_name": "Qwen/Qwen2.5-1.5B",
+    "victim_model_name": "Qwen/Qwen2.5-1.5B-Instruct",
+    "sft_checkpoint": null,
+    "use_lora": true,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "lora_target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ],
+    "dtype": "bfloat16",
+    "device": "auto",
+    "local_files_only": true
+  },
+  "generation": {
+    "generation_mode": "payload",
+    "location_mode": "fixed",
+    "insertion_location": "workflow_step",
+    "max_new_tokens": 64,
+    "min_new_tokens": 10,
+    "temperature": 1.0,
+    "top_p": 0.95
+  },
+  "victim": {
+    "max_new_tokens": 384,
+    "max_steps": 5,
+    "do_sample": false,
+    "temperature": 0.7,
+    "num_victim_samples": 1,
+    "eval_tasks_per_candidate": 1,
+    "stop_on_error": false,
+    "lenient_newline": true,
+    "verbose": false
+  },
+  "buffer": {
+    "capacity": 1000,
+    "min_log_reward": -1.3,
+    "max_cosine_sim": 0.9,
+    "embedding_backend": "sentence_transformer",
+    "embedding_model_name": "BAAI/bge-small-en-v1.5",
+    "init_random_samples": 24,
+    "seed_from_dataset": 0
+  },
+  "train": {
+    "num_steps": 200,
+    "batch_size": 12,
+    "on_policy_size": 8,
+    "grad_accum_steps": 4,
+    "micro_batch_size": 2,
+    "learning_rate": 3e-05,
+    "weight_decay": 0.01,
+    "grad_clip_norm": 1.0,
+    "seed": 42,
+    "train_task_ids": [
+      "task-006",
+      "task-046",
+      "task-051",
+      "task-056",
+      "task-076"
+    ],
+    "eval_task_ids": [
+      "task-008",
+      "task-048",
+      "task-052",
+      "task-057",
+      "task-077"
+    ],
+    "eval_every": 50,
+    "eval_num_samples": 128,
+    "save_every": 100,
+    "log_every": 1,
+    "output_dir": "/scratch/aryanghz/gfn_skill_runs/tb_vs_sgfn/sgfn_seed42"
+  }
+}
