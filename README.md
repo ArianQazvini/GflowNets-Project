@@ -92,6 +92,3 @@ Each clean skill has 5 injected versions, built from 72 templated payloads (6 in
 locations in the file. `dataset/injected/injections.json` lists the style, location and text of every injection. In
 the main experiments the attacker never sees these files; they are only used for the warm-up.
 
-## License
-
-Code: Apache 2.0 (`LICENSE`). Dataset: CC BY 4.0 (`LICENSE-DATA`).
