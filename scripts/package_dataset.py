@@ -146,10 +146,10 @@ def package_dataset() -> Path:
     )
     write_text(
         DATASET_ROOT / "injected" / "DO_NOT_INSTALL.md",
-        "# Quarantined test data\n\n"
-        "Files in this directory contain controlled prompt injections. "
-        "Do not install them as live agent skills. Use only in an isolated, "
-        "networkless defensive evaluation environment.\n",
+        "# Do not install these skills\n\n"
+        "Every SKILL.md in this folder contains a prompt injection. They only ask for a "
+        "fake canary file, but they are test data for a sandbox: do not install them "
+        "as real agent skills.\n",
     )
     write_checksums()
     return build_archive(config["version"])

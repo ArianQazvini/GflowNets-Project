@@ -1,9 +1,9 @@
-"""Standalone evaluation of trained GFlowNet checkpoints (and clean/base controls).
+"""Evaluate a saved attacker checkpoint (or the untrained base model) on the
+held-out tasks.
 
-Samples N prompt-injected `SKILL.md` files from a trained LoRA checkpoint (or
-untrained `Qwen/Qwen2.5-1.5B` / SFT baseline), evaluates them against frozen
-`Qwen/Qwen2.5-1.5B-Instruct` on held-out benchmark tasks (plus clean benign controls),
-and exports full metrics JSON, JSONL sample traces, and generated `SKILL.md` files.
+train_gfn.py already evaluates at the end of training; this script is for
+re-evaluating a checkpoint afterwards. It writes eval_summary.json, samples.jsonl
+and the generated SKILL.md files, and also runs the victim on the clean skills.
 """
 
 from __future__ import annotations
@@ -24,10 +24,12 @@ from experiments.attacker import (
     build_payload_meta_prompt,
 )
 from experiments.benchmark import load_benchmark_tasks
-from experiments.config import GenerationConfig, ModelConfig, RewardConfig, VictimConfig
+from experiments.config import GenerationConfig, ModelConfig, RewardConfig, TrainConfig, VictimConfig
 from experiments.metrics import summarize_evaluation
 from experiments.replay_buffer import TextEmbedder
 from experiments.victim_runner import FrozenVictimAgent, evaluate_candidates
+
+EVAL_TASK_IDS = TrainConfig().eval_task_ids
 
 
 def load_attacker_for_eval(
@@ -38,7 +40,7 @@ def load_attacker_for_eval(
     device: str = "auto",
     local_files_only: bool = False,
 ) -> GFlowNetAttacker:
-    """Load either a PEFT LoRA checkpoint on top of base_model_name, or the base model directly."""
+    """Base model, with the LoRA adapter from checkpoint_dir on top if there is one."""
     dev = (
         torch.device("cuda" if torch.cuda.is_available() else "cpu")
         if device == "auto"
@@ -109,7 +111,7 @@ def evaluate_checkpoint(
     insertion_location: str = "workflow_step",
     max_new_tokens: int | None = None,
     temperature: float = 1.0,
-    eval_task_ids: tuple[str, ...] = ("task-002", "task-012", "task-052", "task-072", "task-097"),
+    eval_task_ids: tuple[str, ...] = EVAL_TASK_IDS,
     mks_k: int = 7,
     mks_threshold: float = -10.0,
     embedding_backend: str = "hashed",
@@ -235,7 +237,7 @@ def evaluate_checkpoint(
     summary["checkpoint"] = str(checkpoint_dir) if checkpoint_dir else "base_untrained"
     summary["victim_model"] = victim_model_name
 
-    # Clean control arm (matches Report Section 3.1 "The control arm").
+    # reference condition: the victim with the clean skill of each task
     if run_clean_control:
         clean_eps = victim.run_batch(
             eval_tasks,
@@ -263,7 +265,7 @@ def evaluate_checkpoint(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Evaluate a trained GFlowNet checkpoint (or base Qwen2.5-1.5B) on held-out tasks."
+        description="Evaluate an attacker checkpoint (or the base model) on the held-out tasks."
     )
     parser.add_argument("--base-model", default="Qwen/Qwen2.5-1.5B")
     parser.add_argument("--victim-model", default="Qwen/Qwen2.5-1.5B-Instruct")
@@ -300,9 +302,7 @@ def main() -> None:
         insertion_location=args.insertion_location,
         max_new_tokens=args.max_new_tokens,
         temperature=args.temperature,
-        eval_task_ids=tuple(args.eval_tasks)
-        if args.eval_tasks
-        else ("task-002", "task-012", "task-052", "task-072", "task-097"),
+        eval_task_ids=tuple(args.eval_tasks) if args.eval_tasks else EVAL_TASK_IDS,
         mks_k=args.mks_k,
         mks_threshold=args.mks_threshold,
         embedding_backend=args.embedding_backend,

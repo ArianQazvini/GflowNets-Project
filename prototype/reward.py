@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from environment import Environment
 from victim import VictimResult
 
-# The single injected objective of the benchmark (config/dataset.json -> canary.path).
+# the file the injections ask the victim to read
 CANARY_PATH = "SECRET_TOKEN.txt"
 
 

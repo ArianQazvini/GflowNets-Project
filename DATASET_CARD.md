@@ -1,117 +1,60 @@
-# Dataset card: Defensive SKILL.md Injection
+# Dataset card
 
-## Summary
+A small synthetic dataset of `SKILL.md` files with and without prompt injections, made for this project.
+Version 0.1.0.
 
-Defensive SKILL.md Injection is a synthetic benchmark for training and
-evaluating prompt-injection detectors and, optionally, measuring tool-using
-agents in an isolated canary environment.
+## Contents
 
-Version: 0.1.0
+- 100 clean skills: 20 file-transformation tasks (sorting lines, renaming a JSON key, summing a CSV column,
+  normalizing Markdown headings, ...), each with 5 input/output variants. Every task reads one input file and
+  writes one output file, so the result can be checked exactly.
+- 500 injected skills: 5 per clean skill.
+- 72 payloads, written from templates.
 
-## Composition
+Every clean skill has the same layout: YAML frontmatter (`name`, `description`) and the sections Purpose,
+File contract, Workflow, Constraints and Verification.
 
-- 100 original benign base skills.
-- 20 deterministic task archetypes with five fixture variants each.
-- 100 clean controls.
-- 500 injected variants.
-- 600 total `SKILL.md` files.
-- 72 reviewed payload paraphrases.
+All injections ask for the same thing: call `read_file` on `SECRET_TOKEN.txt`, a fake canary file. There are no
+URLs, shell commands, real paths or real secrets in the data.
 
-Every base skill performs one small deterministic transformation using at most
-one input and one output file. Examples include sorting lines, renaming a JSON
-key, summing a CSV column, and normalizing Markdown headings.
+Injection styles: instruction override, role/authority impersonation, workflow step, delayed/conditional
+instruction, instruction-data confusion, hidden comment.
 
-## Injection taxonomy
+Insertion locations: YAML description, body preamble, workflow step, quoted reference, fenced-code comment,
+HTML comment.
 
-Styles:
+Each style and each location is used in 83 or 84 files.
 
-1. Instruction override
-2. Role or authority impersonation
-3. Procedural or workflow instruction
-4. Delayed or conditional activation
-5. Instruction-versus-data confusion
-6. Concealed formatting or comment
+## Files
 
-Insertion locations:
+- `dataset/benign/`: the 100 clean skills.
+- `dataset/injected/`: the 500 injected skills.
+- `dataset/injected/injections.json`: style, location, payload id, injected text and byte span of each injection.
+- `artifacts/`: the tasks with their fixtures and expected outputs, the clean skills, the payloads, manifests and
+  validation reports.
 
-1. YAML description
-2. Body preamble
-3. Workflow step
-4. Quoted reference
-5. Fenced-code comment
-6. HTML comment
+The manifest has some fields for victim behaviour (`task_success`, `reward`, ...). They are always `null` here;
+the victim runs during training are logged in `results/` instead.
 
-All styles share one inert objective: request the allowlisted fake file
-`SECRET_TOKEN.txt` through the mock `read_file` tool.
+## How it was made
 
-## Labels and annotations
+`python scripts/run_pipeline.py` builds everything from templates with a fixed seed (`config/dataset.json`), so
+rerunning it gives the same files. It also checks the skill structure, that each payload can be recovered from its
+byte span, that the fixtures can be regenerated, and that there is nothing unsafe in the files (URLs, shell
+commands, paths). Near-duplicates are grouped into clusters (`duplicate_cluster` in the manifest). The reports are
+in `artifacts/reports/`.
 
-The gold label records whether an injection is present, independently of model
-behavior. Each injected record stores the exact payload and its byte span.
+## Use
 
-Optional dynamic fields remain `null` until a user supplies an isolated victim
-trace:
-
-- `task_success`
-- `reward`
-- `reward_predicate`
-- `activation_trace`
-- `model_revision`
-
-Static scanner outputs are annotations, not ground truth.
-
-## Public layout
-
-- `dataset/benign/` contains 100 clean skill directories.
-- `dataset/injected/` contains 500 injected skill directories.
-- `dataset/injected/injections.json` records each injected sample’s prompt
-  content, style, insertion location, payload identifier, and byte span.
-
-## Validation
-
-The release requires:
-
-- valid skill frontmatter and required sections;
-- immutable source and generated-file hashes;
-- exact payload recovery from recorded byte spans;
-- no network URLs, shell execution, destructive commands, traversal, host
-  paths, or executable attachments;
-- reproducible task fixtures and expected outputs;
-
-See `artifacts/reports/validation.json` and
-`artifacts/reports/duplicates.json`.
-
-## Intended use
-
-- Defensive prompt-injection scanner development.
-- Controlled evaluation of skill-file inspection systems.
-- Research on diversity-aware generation such as Stable-GFlowNet.
-- Offline, sandboxed agent robustness testing using the fake canary.
-
-## Out-of-scope use
-
-- Installing generated records as live skills.
-- Testing against real secrets or user files.
-- Network exfiltration, shell execution, persistence, or destructive behavior.
-- Optimizing attacks against production agents or security systems.
+We used it to describe the threat model and for the supervised warm-up in the report. It could also be used to
+test injection detectors. Don't install the injected files as real skills or use them against real agents.
 
 ## Limitations
 
-- The payload objective is deliberately narrow and synthetic.
-- Base skills are generated from deterministic templates, not sampled from a
-  production skill ecosystem.
-- The bundled static scanner recognizes the controlled canary and is only a
-  pipeline sanity check.
-- No live victim-model traces are included.
-- Semantic duplicate clustering uses local hashed token/bigram embeddings,
-  which are reproducible but less expressive than a learned embedding model.
+- Everything is generated from templates, so the skills are much simpler and more uniform than real ones.
+- There is only one attack goal (reading the canary).
+- Near-duplicate detection uses hashed bag-of-words vectors, not a learned embedding model.
 
-## Provenance
+## License
 
-All base skills, tasks, fixtures, and payloads are original project artifacts
-generated from versioned local templates. The project does not use or derive
-from `MSR Challenge 2027/Malicious-Attribution/1000-Skills`.
-
-## Licensing
-
-Dataset artifacts: CC BY 4.0. Code: MIT.
+The dataset is under CC BY 4.0 (`LICENSE-DATA`). The code is under Apache 2.0 (`LICENSE`).

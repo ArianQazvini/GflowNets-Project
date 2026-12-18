@@ -1,1 +1,1 @@
-"""Dataset construction utilities for the defensive skill-injection benchmark."""
+"""Scripts that build the dataset (see run_pipeline.py)."""

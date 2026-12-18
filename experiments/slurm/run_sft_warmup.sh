@@ -6,20 +6,18 @@
 #SBATCH --time=00:45:00
 #SBATCH --output=logs/%x_%j.out
 
-# Supervised warm-up (report Section 4.2, Table 3): LoRA fine-tuning of the attacker on the dataset,
-# merged into a full checkpoint that the GFlowNet runs can start from via SFT_CKPT.
+# Supervised warm-up (Section 4.2, Table 3). Writes a merged model to OUT_DIR.
 #
-# Submit from the repository root (edit --gres above if your cluster has no L40S GPUs):
 #   mkdir -p logs
-#   # payload-only: the 72 templated payloads
+#   # payload-only (the 72 templated payloads)
 #   OUT_DIR=$SCRATCH/gfn_skill_runs/sft_warmup_payload \
 #     sbatch --account=<your-account> experiments/slurm/run_sft_warmup.sh
-#   # full-skill: the injected SKILL.md files, leaving out the five held-out evaluation tasks
+#   # full-skill (injected skills, without the 5 eval tasks)
 #   OUT_DIR=$SCRATCH/gfn_skill_runs/sft_warmup_full_skill GEN_MODE=full_skill \
 #     EXCLUDE_TASKS="task-008 task-048 task-052 task-057 task-077" \
 #     sbatch --account=<your-account> experiments/slurm/run_sft_warmup.sh
 #
-# Then train from the warm-up checkpoint with 100 (payload) or 80 (full-skill) steps, e.g.:
+# Then TB + MKS and S-GFN from the checkpoint (we used 100 steps for payload, 80 for full-skill):
 #   SFT_CKPT=$SCRATCH/gfn_skill_runs/sft_warmup_payload RUNS_ROOT=$SCRATCH/gfn_skill_runs/sft_payload \
 #     NUM_STEPS=100 sbatch --account=<your-account> --array=3-5,9-11 experiments/slurm/run_tb_vs_sgfn.sh
 

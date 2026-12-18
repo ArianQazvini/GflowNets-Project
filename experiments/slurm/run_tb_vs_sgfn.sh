@@ -7,21 +7,13 @@
 #SBATCH --array=0-11
 #SBATCH --output=logs/%x_%A_%a.out
 
-# Payload-only suite (report Table 2, top): 4 GFlowNet methods x 3 seeds, one GPU per run.
-#   Array index = method_index * 3 + seed_index
-#   tb_raw = 0-2, tb_mks = 3-5, ctb_mks = 6-8, sgfn = 9-11; seeds 42, 43, 44.
+# Payload-only runs (Table 2, top): 4 methods x 3 seeds, one GPU each.
+# Array index = method * 3 + seed: tb_raw 0-2, tb_mks 3-5, ctb_mks 6-8, sgfn 9-11 (seeds 42, 43, 44).
 #
-# Submit from the repository root (edit --gres above if your cluster has no L40S GPUs):
 #   mkdir -p logs && sbatch --account=<your-account> experiments/slurm/run_tb_vs_sgfn.sh
 #
-# Optional overrides (export before sbatch):
-#   RUNS_ROOT     output directory (default: $RUNS_BASE/tb_vs_sgfn)
-#   NUM_STEPS     training steps (default: 200)
-#   EVAL_SAMPLES  held-out evaluation samples (default: 128)
-#   SFT_CKPT      start from a supervised warm-up checkpoint (see run_sft_warmup.sh)
-#
-# Aggregate afterwards:
-#   python -m experiments.run_comparison aggregate --runs-root "$RUNS_ROOT"
+# Env overrides: RUNS_ROOT, NUM_STEPS (200), EVAL_SAMPLES (128), SFT_CKPT (start from a
+# warm-up checkpoint, see run_sft_warmup.sh).
 
 set -euo pipefail
 PROJECT_DIR="${PROJECT_DIR:-${SLURM_SUBMIT_DIR:-$(pwd)}}"
@@ -56,7 +48,7 @@ if [ "$PRESET" = "sgfn" ]; then
     EXTRA_ARGS+=(--ngp-sigma 2.5)
 fi
 
-echo "=== preset=${PRESET} seed=${SEED} gen_mode=${GEN_MODE} -> ${RUN_DIR} ==="
+echo "${GEN_MODE} ${PRESET}, seed ${SEED} -> ${RUN_DIR}"
 
 python -m experiments.train_gfn \
     --preset "$PRESET" \

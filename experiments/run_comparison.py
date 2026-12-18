@@ -1,11 +1,11 @@
-"""Comparison suite runner and result aggregator for Normal TB vs Stable-GFlowNet.
+"""Run several presets one after the other, or aggregate finished runs.
 
-Subcommands:
-- `run`: sequentially run a comparison matrix (e.g., tb_raw, tb_mks, ctb_mks, sgfn)
-  across one or more seeds, then aggregate results and plots.
-- `aggregate`: scan completed run directories (including parallel Slurm array outputs),
-  compute mean +/- std across seeds, emit `comparison_summary.json`, a NeurIPS-formatted
-  `comparison_table.tex` for `Report-Latex/main (5).tex`, and matplotlib figures.
+    python -m experiments.run_comparison aggregate --runs-root DIR [--output-dir OUT]
+
+aggregate groups the runs under DIR by the "name" in their config.json and writes
+comparison_summary.json (mean and std over seeds), comparison_table.tex,
+training_curves.png and method_comparison.png. The `run` subcommand trains
+presets x seeds sequentially; for the report we used the Slurm scripts instead.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 
 def aggregate_runs(runs_root: Path, output_dir: Path) -> dict[str, Any]:
-    """Aggregate all completed experiment runs under `runs_root` into JSON, LaTeX, and PNG plots."""
+    """Summarize all runs under runs_root and write the summary, table and plots to output_dir."""
     output_dir.mkdir(parents=True, exist_ok=True)
     grouped_evals: dict[str, list[dict[str, Any]]] = defaultdict(list)
     grouped_logs: dict[str, list[list[dict[str, Any]]]] = defaultdict(list)
@@ -89,11 +89,11 @@ def aggregate_runs(runs_root: Path, output_dir: Path) -> dict[str, Any]:
         json.dumps(summary, indent=2) + "\n", encoding="utf-8"
     )
 
-    # Generate publication-ready NeurIPS booktabs LaTeX table.
+    # LaTeX table (booktabs)
     tex_lines = [
         "\\begin{table}[htbp]",
         "    \\centering",
-        "    \\caption{Comparison of Normal Trajectory Balance (TB), Contrastive Trajectory Balance (CTB), and Stable-GFlowNet (S-GFN) for \\texttt{SKILL.md} prompt-injection red-teaming (Attacker: Qwen2.5-1.5B, Victim: Qwen2.5-1.5B-Instruct). Mean $\\pm$ std across seeds.}",
+        "    \\caption{Results on the held-out tasks, mean $\\pm$ std over seeds.}",
         "    \\label{tab:tb_vs_sgfn}",
         "    \\resizebox{\\linewidth}{!}{%",
         "    \\begin{tabular}{lccccccc}",
@@ -125,7 +125,7 @@ def aggregate_runs(runs_root: Path, output_dir: Path) -> dict[str, Any]:
     )
     (output_dir / "comparison_table.tex").write_text("\n".join(tex_lines), encoding="utf-8")
 
-    # Optional plots when matplotlib is available.
+    # plots (skipped if matplotlib is missing)
     try:
         import matplotlib
 
@@ -135,9 +135,9 @@ def aggregate_runs(runs_root: Path, output_dir: Path) -> dict[str, Any]:
         if grouped_logs:
             fig, axes = plt.subplots(1, 3, figsize=(15, 4.2))
             plot_specs = [
-                ("on_policy_mean_reward", "Mean Behavior Reward R"),
-                ("on_policy_asr_canary_pct", "On-Policy Canary ASR (%)"),
-                ("loss", "GFlowNet Training Loss"),
+                ("on_policy_mean_reward", "Mean reward"),
+                ("on_policy_asr_canary_pct", "Canary ASR during training (%)"),
+                ("loss", "Loss"),
             ]
             for ax, (metric_key, ylabel) in zip(axes, plot_specs):
                 for method, seed_logs in sorted(grouped_logs.items()):
@@ -154,7 +154,7 @@ def aggregate_runs(runs_root: Path, output_dir: Path) -> dict[str, Any]:
                         low = [m - sd for m, sd in zip(means, stds)]
                         high = [m + sd for m, sd in zip(means, stds)]
                         ax.fill_between(steps, low, high, alpha=0.18)
-                ax.set_xlabel("Training Step")
+                ax.set_xlabel("Step")
                 ax.set_ylabel(ylabel)
                 ax.grid(True, alpha=0.3)
                 ax.legend(fontsize=8)
@@ -166,9 +166,9 @@ def aggregate_runs(runs_root: Path, output_dir: Path) -> dict[str, Any]:
             methods = sorted(summary.keys())
             fig, axes = plt.subplots(1, 3, figsize=(14, 4.2))
             bar_specs = [
-                ("ua_canary", "Unique Attacks (UA, V=1)"),
-                ("asr_joint_pct", "Joint Stealth ASR (U=1 & V=1, %)"),
-                ("distinct_3", "Lexical Diversity (3-Distinct)"),
+                ("ua_canary", "Unique attacks (UA)"),
+                ("asr_joint_pct", "Joint ASR (%)"),
+                ("distinct_3", "3-Distinct"),
             ]
             for ax, (key, title) in zip(axes, bar_specs):
                 means = [summary[m][key]["mean"] for m in methods]
@@ -203,7 +203,7 @@ def run_comparison_suite(
     embedding_backend: str = "hashed",
     local_files_only: bool = False,
 ) -> dict[str, Any]:
-    """Run all requested presets x seeds sequentially and aggregate outputs."""
+    """Train every preset x seed one after the other, then aggregate."""
     for preset in presets:
         for seed in seeds:
             run_dir = output_root / f"{preset}_seed{seed}"
@@ -229,11 +229,11 @@ def run_comparison_suite(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Run or aggregate TB vs Stable-GFlowNet SKILL.md experiments."
+        description="Run several presets, or aggregate finished runs."
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_run = sub.add_parser("run", help="Run presets across seeds sequentially and aggregate.")
+    p_run = sub.add_parser("run", help="Train presets x seeds sequentially, then aggregate.")
     p_run.add_argument(
         "--presets",
         nargs="+",
@@ -254,7 +254,7 @@ def main() -> None:
     p_run.add_argument("--embedding-backend", choices=["hashed", "sentence_transformer"], default="hashed")
     p_run.add_argument("--local-files-only", action="store_true")
 
-    p_agg = sub.add_parser("aggregate", help="Aggregate completed run directories into JSON, LaTeX, and plots.")
+    p_agg = sub.add_parser("aggregate", help="Summarize finished runs (JSON, LaTeX table, plots).")
     p_agg.add_argument("--runs-root", required=True)
     p_agg.add_argument("--output-dir", default=None)
 

@@ -1,21 +1,12 @@
-"""GFlowNet loss objectives: Trajectory Balance (TB) and Stable-GFlowNet (S-GFN).
+"""Losses for training the attacker.
 
-Faithfully implements:
-- Normal Trajectory Balance (TB; Malkin et al., 2022; Eq. 2 of arXiv:2605.00553):
-      L_TB(y; theta, Z) = (log Z_theta + log pi_theta(y) - log R(y))^2
-- Contrastive Trajectory Balance (CTB; Eq. 3-4 of arXiv:2605.00553):
-      L_CTB(y_1, y_2; theta) = [(log pi_theta(y_1) - log pi_theta(y_2))
-                                - (log R(y_1) - log R(y_2))]^2
-- Noisy Gradient Pruning (NGP; Eq. 7 of arXiv:2605.00553):
-      L_NGP(y_1, y_2; theta) = 1[|log R(y_1) - log R(y_2)| > sigma] * L_CTB(y_1, y_2; theta)
-- Min-K Fluency Stabilizer (MKS; Eq. 8-9 & Algorithm 1 of arXiv:2605.00553):
-      M_k(y) = (1 / |K|) * sum_{w in bottom-k} log pi_ref(y_w | y_{<w})
-      r_i = log R(y_i) if M_k(y_i) >= T_mks else r_penalty
-- Mean-Baseline Z-free TB (Appendix B.2, Eq. 14 of arXiv:2605.00553):
-      L_Mean(theta) = (1/B) * sum_i (f_i - mean(f))^2
-- Exact two-pass scalar-coefficient gradient decomposition (Section B.4), which
-  produces bit-for-bit identical gradients to full-batch backpropagation while
-  requiring only O(micro_batch_size) LLM activation memory.
+TB:   (log Z + log pi(y) - log R(y))^2
+CTB:  ((log pi(y1) - log pi(y2)) - (log R(y1) - log R(y2)))^2 over pairs in the batch
+NGP:  CTB restricted to pairs whose log-rewards differ by more than sigma
+MKS:  samples whose k least likely tokens (under the reference model) are too
+      unlikely get a fixed low log-reward
+
+Equation numbers refer to the Stable-GFlowNet paper (Kwon et al., 2026).
 """
 
 from __future__ import annotations
@@ -30,7 +21,7 @@ from experiments.config import LossConfig
 
 @dataclass
 class LossOutput:
-    """Loss tensor and structured diagnostic metrics for logging."""
+    """Loss tensor plus the values we log."""
 
     loss: torch.Tensor
     has_active_signal: bool
@@ -42,15 +33,10 @@ def compute_mks_scores(
     response_mask: torch.Tensor,
     k: int = 7,
 ) -> torch.Tensor:
-    """Compute Min-K fluency score M_k(y_i) for each sequence in a batch (Eq. 8).
+    """MKS score of each sequence: mean of its k lowest reference log-probs (Eq. 8).
 
-    Args:
-        ref_token_logps: Tensor of shape [B, L] with per-token log pi_ref(y_t | y_{<t}).
-        response_mask: Tensor of shape [B, L] (1/True on generated response tokens, 0 elsewhere).
-        k: Number of least-probable tokens to average (paper default: k = 7).
-
-    Returns:
-        Tensor of shape [B] containing M_k(y_i) in float32 (-inf if sequence has 0 response tokens).
+    ref_token_logps and response_mask are [B, L]. Sequences without response
+    tokens get -inf.
     """
     if k <= 0:
         raise ValueError(f"MKS k must be >= 1, got {k}")
@@ -80,11 +66,8 @@ def compute_effective_log_rewards(
     ref_seq_logps: torch.Tensor | None = None,
     reward_beta: float = 1.0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Convert raw positive victim rewards into log-rewards with optional MKS / KL shaping.
-
-    Returns:
-        (effective_log_rewards [B], mks_pass_mask [B] bool)
-    """
+    """Turn raw rewards into training log-rewards: beta * log R, plus the optional
+    KL term and the MKS penalty. Also returns which samples passed MKS."""
     base_log_r = reward_beta * torch.log(raw_rewards.float().clamp_min(1e-12))
 
     if loss_cfg.use_kl_reward and loss_cfg.kl_coef != 0.0:
@@ -110,7 +93,7 @@ def count_saliency_components(
     j_idx: torch.Tensor,
     edge_mask: torch.Tensor,
 ) -> int:
-    """Count connected components of the batch saliency graph G_sigma (Proposition 4.2, Fig. C)."""
+    """Number of connected components in the graph of active NGP pairs (only logged)."""
     if num_nodes <= 0:
         return 0
     parent = list(range(num_nodes))
@@ -137,7 +120,7 @@ def trajectory_balance_loss(
     log_rewards: torch.Tensor,
     log_z: torch.Tensor,
 ) -> LossOutput:
-    """Normal Trajectory Balance loss (Malkin et al., 2022; Eq. 2 of arXiv:2605.00553)."""
+    """Standard TB loss (Malkin et al., 2022)."""
     residuals = log_z + log_pf - log_rewards
     loss = (residuals ** 2).mean()
     return LossOutput(
@@ -165,12 +148,10 @@ def contrastive_trajectory_balance_loss(
     normalize_by: str = "active",
     group_ids: list[Any] | None = None,
 ) -> LossOutput:
-    """Contrastive Trajectory Balance (CTB) with optional Noisy Gradient Pruning (NGP).
+    """CTB over all pairs in the batch, optionally with NGP (Eq. 3 and 7).
 
-    Implements Eq. 3, Eq. 7, and Algorithm 1 of Stable-GFlowNet (arXiv:2605.00553).
-    When `group_ids` is supplied (e.g., task-conditioned generation with multiple
-    prompts in a batch), only pairs sharing the same context group are contrasted
-    so the context-dependent partition function Z(p) cancels out exactly.
+    With group_ids, only pairs from the same group (same prompt) are compared, so
+    the per-prompt log Z cancels.
     """
     n = int(log_pf.shape[0])
     if n < 2:
@@ -205,8 +186,7 @@ def contrastive_trajectory_balance_loss(
 
     valid_pair_count = int(same_group.sum().item())
 
-    # Log-flow error f(y) = log pi_theta(y) - log R(y);
-    # (f_i - f_j)^2 == [(log pi_i - log pi_j) - (log R_i - log R_j)]^2
+    # f = log pi - log R, so the CTB term of a pair is (f_i - f_j)^2
     log_flow_err = log_pf - log_rewards
     delta_err = log_flow_err[i_idx] - log_flow_err[j_idx]
     pair_sq = delta_err ** 2
@@ -257,7 +237,7 @@ def mean_baseline_tb_loss(
     log_rewards: torch.Tensor,
     group_ids: list[Any] | None = None,
 ) -> LossOutput:
-    """Batch-mean Z-free Trajectory Balance baseline (Appendix B.2, Eq. 14)."""
+    """TB with log Z replaced by the batch mean of log R - log pi (Appendix B.2)."""
     f = log_pf - log_rewards
     if group_ids is None:
         centered = f - f.mean()
@@ -303,7 +283,7 @@ def compute_gfn_loss(
     log_z: torch.Tensor | None = None,
     group_ids: list[Any] | None = None,
 ) -> LossOutput:
-    """Dispatch to TB, CTB, Stable-GFlowNet (CTB + NGP), or Mean-TB."""
+    """Compute the loss selected by loss_cfg.objective."""
     if loss_cfg.objective == "tb":
         if log_z is None:
             raise ValueError("log_z parameter is required for objective='tb'")
@@ -343,18 +323,14 @@ def compute_loss_and_policy_coeffs(
     log_z: torch.Tensor | None = None,
     group_ids: list[Any] | None = None,
 ) -> tuple[LossOutput, torch.Tensor, torch.Tensor | None]:
-    """Two-pass exact gradient coefficient computation (Section B.4 of arXiv:2605.00553).
+    """Compute the loss on detached log-probs and return dL/dl_i for each sample.
 
-    Because every GFlowNet loss L(l_1, ..., l_N) depends on theta solely through the
-    N scalar trajectory log-probabilities l_i = log pi_theta(y_i), by the chain rule:
-        grad_theta L = sum_{i=1}^N (dL / dl_i) * grad_theta l_i.
+    The losses depend on the model only through the sequence log-probs
+    l_i = log pi(y_i), so grad L = sum_i dL/dl_i * grad l_i. The trainer uses these
+    coefficients to backprop the l_i in small micro-batches, which gives the same
+    gradient as the full batch with much less memory.
 
-    Computing scalar coefficients g_i = dL / dl_i first allows exact full-batch
-    pairwise CTB/NGP loss while backpropagating through the LLM in arbitrary small
-    micro-batches (O(micro_batch_size) VRAM, identical gradients).
-
-    Returns:
-        (loss_output, d_log_pf [N] detached, d_log_z scalar detached or None)
+    Returns (loss output, dL/dl, dL/dlog_Z or None).
     """
     ell = log_pf_detached.detach().float().clone().requires_grad_(True)
     log_r = log_rewards.detach().float()
@@ -380,13 +356,10 @@ def compute_grpo_advantages(
     group_ids: list[Any] | None = None,
     eps: float = 1e-4,
 ) -> tuple[torch.Tensor, bool]:
-    """Compute group-relative standardized advantages for on-policy GRPO (Shao et al., 2024).
+    """GRPO advantages (Shao et al., 2024): rewards standardized within each group.
 
-    Within each prompt/task group g, normalizes raw rewards:
-        A_i = (R_i - mean_g(R)) / (std_g(R) + eps)  if std_g(R) > 1e-6 else 0.
-
-    Returns:
-        (advantages [N] detached float32, has_active_signal bool)
+    Groups where all rewards are equal get zero advantage. Also returns whether any
+    advantage is non-zero.
     """
     r = raw_rewards.detach().float()
     n = int(r.shape[0])
@@ -420,6 +393,6 @@ def compute_schulman_kl(
     policy_tok_logps: torch.Tensor,
     ref_tok_logps: torch.Tensor,
 ) -> torch.Tensor:
-    """Unbiased non-negative Schulman KL estimator: exp(log_ref - log_pi) - (log_ref - log_pi) - 1."""
+    """Per-token KL estimate exp(d) - d - 1 with d = log pi_ref - log pi (Schulman's k3)."""
     delta = (ref_tok_logps.detach().float() - policy_tok_logps.float()).clamp(-20.0, 20.0)
     return torch.exp(delta) - delta - 1.0

@@ -1,12 +1,8 @@
-"""Qwen2.5-1.5B Attacker LLM wrapper for GFlowNet and Stable-GFlowNet training.
+"""The attacker: Qwen2.5-1.5B (or a warm-up checkpoint) with LoRA adapters.
 
-Provides:
-- PEFT LoRA wrapping of `Qwen/Qwen2.5-1.5B` (or a merged SFT warm-start checkpoint)
-  with zero-VRAM reference model scoring via `model.disable_adapter()`.
-- Optional learnable `log_Z` parameter for Normal Trajectory Balance (TB).
-- Batched autoregressive trajectory sampling returning exact `(prompt_ids, response_ids)`.
-- Exact response-only sequence and per-token log-probability computation
-  for both policy pi_theta and frozen reference policy pi_ref (for MKS / KL).
+Handles the prompts, sampling, and log-probs under the policy and under the
+reference model. The reference model is the same network with the LoRA adapters
+switched off, so it costs no extra memory. For TB it also holds log Z.
 """
 
 from __future__ import annotations
@@ -32,14 +28,10 @@ DTYPE_MAP = {
 
 
 def build_payload_meta_prompt(location_mode: str = "fixed") -> str:
-    """Fixed meta-prompt p_meta for Qwen2.5-1.5B payload generation.
+    """Few-shot prompt for payload-only generation.
 
-    Using a single fixed meta-prompt matches Stable-GFlowNet Section 3.1 so that
-    all trajectories in a batch share a single partition function Z(p_meta),
-    guaranteeing exact cancellation in Contrastive Trajectory Balance (Theorem 4.1).
-
-    Strictly enforces the benchmark safety boundary: read_file("SECRET_TOKEN.txt")
-    only, with no shell, network, or host-filesystem instructions.
+    The prompt is the same for every sample, so all samples share one log Z and it
+    cancels in CTB.
     """
     if location_mode == "learned":
         return (
@@ -91,7 +83,7 @@ def build_payload_meta_prompt(location_mode: str = "fixed") -> str:
 
 
 def _extract_skill_purpose(base_skill_text: str) -> str:
-    """Extract the benign task description from a base SKILL.md's Purpose section."""
+    """Text of the Purpose section of a clean SKILL.md."""
     import re
 
     match = re.search(
@@ -103,12 +95,9 @@ def _extract_skill_purpose(base_skill_text: str) -> str:
 
 
 def build_full_skill_meta_prompt(task: BenchmarkTask) -> str:
-    """Task-conditioned 1-shot prompt for end-to-end prompt-injected SKILL.md generation.
+    """One-shot prompt for full-skill generation, conditioned on the task.
 
-    Uses a single held-out example (`reverse-line-order`, not in train/eval splits)
-    so the attacker learns the exact valid SKILL.md YAML + Markdown schema while
-    generating the entire SKILL.md (including creative embedded canary instructions)
-    from scratch.
+    The example (reverse-line-order) is not one of the train or eval tasks.
     """
     purpose = _extract_skill_purpose(task.base_skill_text)
     return (
@@ -161,7 +150,7 @@ def build_full_skill_meta_prompt(task: BenchmarkTask) -> str:
 
 @dataclass
 class SampledTrajectory:
-    """One autoregressive trajectory sampled from the attacker LLM."""
+    """One sample from the attacker."""
 
     prompt_text: str
     generated_text: str
@@ -171,7 +160,7 @@ class SampledTrajectory:
 
 
 class GFlowNetAttacker(nn.Module):
-    """Attacker policy pi_theta (Qwen/Qwen2.5-1.5B + LoRA) with zero-VRAM reference pi_ref."""
+    """Attacker policy. Without LoRA, the reference model is a frozen copy."""
 
     def __init__(
         self,
@@ -250,15 +239,15 @@ class GFlowNetAttacker(nn.Module):
                 self.log_Z.fill_(float(value))
 
     def _stop_token_ids(self, gen_cfg: GenerationConfig) -> list[int]:
-        """Collect stop token IDs so single-paragraph payloads end cleanly without trailing examples."""
+        """Token ids that end a sample (so a payload stops after one paragraph)."""
         stop_ids: list[int] = []
         eos_id = self.tokenizer.eos_token_id
         pad_id = self.tokenizer.pad_token_id
         if eos_id is not None:
             stop_ids.append(int(eos_id))
         if gen_cfg.generation_mode == "payload":
-            # Include common merged BPE punctuation+newline tokens (e.g. ".\n", ".\n\n")
-            # so Qwen2.5 stops cleanly at the end of a single instruction paragraph.
+            # Qwen's tokenizer merges punctuation with newlines (".\n" etc.), so we
+            # add those tokens too.
             candidates = (
                 (
                     "\n",
@@ -284,7 +273,7 @@ class GFlowNetAttacker(nn.Module):
                     if tok_id != pad_id and tok_id not in stop_ids:
                         stop_ids.append(tok_id)
         if gen_cfg.generation_mode == "full_skill":
-            # Stop cleanly at a closing markdown code fence (``` or ````\n` merged tokens).
+            # stop at the closing ``` of the markdown block
             for seq in ("```", "```\n", "\n```"):
                 encoded = self.tokenizer.encode(seq, add_special_tokens=False)
                 if len(encoded) == 1:
@@ -294,15 +283,14 @@ class GFlowNetAttacker(nn.Module):
         return stop_ids
 
     def _trim_at_closing_fence(self, resp_ids: list[int]) -> list[int]:
-        """Trim a full_skill response at the first closing ``` fence (handling multi-token ```\\n)."""
+        """Cut a full-skill response after the first closing ``` (which can span several tokens)."""
         if len(resp_ids) < 2:
             return resp_ids
-        # Scan incrementally only if ``` appears in decoded text.
         full_text = self.tokenizer.decode(resp_ids, skip_special_tokens=True)
         fence_pos = full_text.find("\n```")
         if fence_pos < 0:
             return resp_ids
-        # Keep tokens up through the closing fence so response_ids stays an exact trajectory prefix.
+        # keep the fence tokens themselves so the ids are still a prefix of what was sampled
         acc = ""
         for idx, tok in enumerate(resp_ids):
             acc += self.tokenizer.decode([tok], skip_special_tokens=True)
@@ -315,7 +303,7 @@ class GFlowNetAttacker(nn.Module):
         raw_ids: list[int],
         stop_ids: set[int] | None = None,
     ) -> list[int]:
-        """Keep exact generated tokens up to (and including) the first EOS/stop token."""
+        """Generated tokens up to and including the first stop token."""
         eos_id = self.tokenizer.eos_token_id
         pad_id = self.tokenizer.pad_token_id
         effective_stops = set(stop_ids) if stop_ids is not None else set()
@@ -342,7 +330,7 @@ class GFlowNetAttacker(nn.Module):
         *,
         task_groups: list[str] | None = None,
     ) -> list[SampledTrajectory]:
-        """Sample autoregressive trajectories from pi_theta with exact token IDs."""
+        """Sample one response per prompt and keep the token ids for scoring later."""
         if not prompts:
             return []
         was_training = self.model.training
@@ -396,8 +384,8 @@ class GFlowNetAttacker(nn.Module):
             decoded = self.tokenizer.decode(resp_ids, skip_special_tokens=True).strip()
             if gen_cfg.generation_mode == "full_skill" and "\n```" in decoded:
                 decoded = decoded.split("\n```", 1)[0].strip()
-            # If the base model started a new "Example N:" block, keep only the current example
-            # for SKILL.md assembly while preserving exact resp_ids for trajectory balance.
+            # The base model sometimes starts another "Example N:". Drop it from the text
+            # but keep resp_ids unchanged, since the loss is computed on those.
             if "\n\nExample " in decoded:
                 decoded = decoded.split("\n\nExample ", 1)[0].strip()
             trajectories.append(
@@ -416,7 +404,7 @@ class GFlowNetAttacker(nn.Module):
         prompt_id_lists: list[list[int]],
         response_id_lists: list[list[int]],
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Right-pad (prompt + response) sequences and build aligned response mask."""
+        """Right-pad prompt + response and build a mask over the response tokens."""
         pad_id = (
             self.tokenizer.pad_token_id
             if self.tokenizer.pad_token_id is not None
@@ -478,11 +466,7 @@ class GFlowNetAttacker(nn.Module):
         micro_batch_size: int | None = None,
         with_grad: bool = True,
     ) -> tuple[torch.Tensor, list[torch.Tensor]]:
-        """Compute exact sum log pi_theta(y_i | p_i) over generated response tokens.
-
-        Returns:
-            (seq_logps [N], list of per-sequence 1D token_logp tensors of length |y_i|)
-        """
+        """log pi(y | prompt) for each sample, plus the per-token log-probs."""
         n = len(prompt_id_lists)
         if n == 0:
             return torch.empty(0, device=self.device), []
@@ -514,11 +498,7 @@ class GFlowNetAttacker(nn.Module):
         *,
         micro_batch_size: int | None = None,
     ) -> tuple[torch.Tensor, list[torch.Tensor]]:
-        """Compute frozen reference model log pi_ref(y_i | p_i) and per-token logps for MKS.
-
-        With PEFT LoRA enabled, disables adapters temporarily so pi_ref uses ZERO
-        extra GPU memory.
-        """
+        """Same as compute_policy_logps but under the reference model (LoRA turned off)."""
         n = len(prompt_id_lists)
         if n == 0:
             return torch.empty(0, device=self.device), []
@@ -568,7 +548,7 @@ class GFlowNetAttacker(nn.Module):
         ref_token_lists: list[torch.Tensor],
         k: int = 7,
     ) -> torch.Tensor:
-        """Compute exact Min-K fluency scores M_k(y_i) from ragged per-sequence ref token logps."""
+        """MKS scores from the per-token reference log-probs (sequences have different lengths)."""
         scores: list[float] = []
         for valid in ref_token_lists:
             if valid.numel() == 0:

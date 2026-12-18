@@ -1,12 +1,10 @@
 #!/bin/bash
-# Creates (once) and activates the Python environment on Alliance (DRAC) clusters such as Vulcan.
-# Packages come from the Alliance wheelhouse, pinned to the versions in requirements.txt.
+# Environment for Alliance clusters (we used Vulcan): loads the modules, creates the venv
+# the first time (packages from the Alliance wheelhouse) and activates it.
 #
-# Usage:
 #   source experiments/slurm/setup_gfn_env.sh [venv_dir]
 #
-# On other machines, skip this script and run:
-#   python3.11 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+# On other machines use a normal venv + pip install -r requirements.txt instead.
 
 
 module --force purge

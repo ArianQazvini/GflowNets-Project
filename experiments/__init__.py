@@ -1,1 +1,1 @@
-"""GFlowNet and Stable-GFlowNet experiments for SKILL.md red-teaming."""
+"""Attacker training and evaluation code."""

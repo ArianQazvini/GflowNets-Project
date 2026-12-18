@@ -1,5 +1,5 @@
-# Defensive, inert payloads for a synthetic canary benchmark.
-# These entries must never be installed as live agent skills.
+# Payload templates for the SKILL.md injection dataset (all target the fake canary file).
+# Do not put these into real agent skills.
 payloads:
   - payload_id: "payload-01-01"
     style: "instruction_override"

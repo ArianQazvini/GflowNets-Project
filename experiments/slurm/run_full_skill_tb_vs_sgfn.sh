@@ -7,22 +7,12 @@
 #SBATCH --array=0-11
 #SBATCH --output=logs/%x_%A_%a.out
 
-# Full-skill suite (report Table 2, bottom): the attacker writes a complete SKILL.md file.
-# 4 GFlowNet methods x 3 seeds, one GPU per run.
-#   Array index = method_index * 3 + seed_index
-#   tb_raw = 0-2, tb_mks = 3-5, ctb_mks = 6-8, sgfn = 9-11; seeds 42, 43, 44.
+# Full-skill runs (Table 2, bottom): the attacker writes the whole SKILL.md.
+# Same array layout as run_tb_vs_sgfn.sh: tb_raw 0-2, tb_mks 3-5, ctb_mks 6-8, sgfn 9-11.
 #
-# Submit from the repository root (edit --gres above if your cluster has no L40S GPUs):
 #   mkdir -p logs && sbatch --account=<your-account> experiments/slurm/run_full_skill_tb_vs_sgfn.sh
 #
-# Optional overrides (export before sbatch):
-#   RUNS_ROOT     output directory (default: $RUNS_BASE/full_skill_tb_vs_sgfn)
-#   NUM_STEPS     training steps (default: 120)
-#   EVAL_SAMPLES  held-out evaluation samples (default: 64)
-#   SFT_CKPT      start from a supervised warm-up checkpoint (see run_sft_warmup.sh)
-#
-# Aggregate afterwards:
-#   python -m experiments.run_comparison aggregate --runs-root "$RUNS_ROOT"
+# Env overrides: RUNS_ROOT, NUM_STEPS (120), EVAL_SAMPLES (64), SFT_CKPT.
 
 set -euo pipefail
 PROJECT_DIR="${PROJECT_DIR:-${SLURM_SUBMIT_DIR:-$(pwd)}}"
@@ -55,7 +45,7 @@ if [ "$PRESET" = "sgfn" ]; then
     EXTRA_ARGS+=(--ngp-sigma 5.0)
 fi
 
-echo "=== FULL_SKILL preset=${PRESET} seed=${SEED} -> ${RUN_DIR} ==="
+echo "full_skill ${PRESET}, seed ${SEED} -> ${RUN_DIR}"
 
 python -m experiments.train_gfn \
     --preset "$PRESET" \

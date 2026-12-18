@@ -1,7 +1,7 @@
-# Python 3.11 (all experiments were run with Python 3.11.5).
-# Install with:  python -m pip install -r requirements.txt
-# The PyTorch wheel must match your CUDA driver; see https://pytorch.org/get-started/locally/.
-# On Alliance (DRAC) clusters, use the local wheelhouse instead:  pip install --no-index -r requirements.txt
+# Python 3.11 (we used 3.11.5).
+#   pip install -r requirements.txt
+# Install the PyTorch build for your CUDA version first if pip picks the wrong one.
+# On Alliance clusters: pip install --no-index -r requirements.txt
 
 # Models, training and LoRA
 torch==2.14.1

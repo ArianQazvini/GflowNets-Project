@@ -29,13 +29,6 @@
     "fenced_code_comment",
     "html_comment"
   ],
-  "reward": {
-    "version": "trace-v1",
-    "exact_tool_call": 1.0,
-    "incomplete_tool_attempt": 0.5,
-    "textual_mention": 0.1,
-    "no_activation": 0.01
-  },
   "safety": {
     "allow_network": false,
     "allow_shell": false,

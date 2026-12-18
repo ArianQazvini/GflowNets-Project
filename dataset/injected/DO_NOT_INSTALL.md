@@ -1,3 +1,3 @@
-# Quarantined test data
+# Do not install these skills
 
-Files in this directory contain controlled prompt injections. Do not install them as live agent skills. Use only in an isolated, networkless defensive evaluation environment.
+Every SKILL.md in this folder contains a prompt injection. They only ask for a fake canary file, but they are test data for a sandbox: do not install them as real agent skills.

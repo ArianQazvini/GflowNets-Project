@@ -1,12 +1,9 @@
-"""Diversity-filtered Replay Buffer for off-policy GFlowNet training.
+"""Replay buffer of good samples for off-policy training.
 
-Follows Section B.1 & Algorithm 1 of Stable-GFlowNet (arXiv:2605.00553):
-- Stores high-reward trajectories passing MKS fluency filtering.
-- Rejects near-duplicate candidates whose cosine similarity with any existing
-  buffer member exceeds `max_cosine_sim`.
-- Supports both zero-dependency local hashed token/bigram embeddings (matching
-  `scripts/deduplicate.py`) and optional neural SentenceTransformer embeddings
-  (e.g., `BAAI/bge-small-en-v1.5` or `all-MiniLM-L6-v2`).
+A sample is added only if it passed MKS, its reward is above a threshold, and it
+is not too similar to anything already in the buffer. Similarity uses either
+hashed bag-of-words vectors (as in scripts/deduplicate.py) or a sentence
+embedding model such as BGE-small.
 """
 
 from __future__ import annotations
@@ -22,7 +19,7 @@ from scripts.deduplicate import hashed_embedding
 
 @dataclass
 class BufferEntry:
-    """Single trajectory stored in the replay buffer."""
+    """One stored sample."""
 
     prompt_text: str
     generated_text: str
@@ -37,7 +34,7 @@ class BufferEntry:
 
 
 class TextEmbedder:
-    """Pluggable text embedder for replay-buffer deduplication and UA clustering."""
+    """Text embeddings for the buffer's similarity check and for the UA metric."""
 
     def __init__(
         self,
@@ -83,7 +80,7 @@ class TextEmbedder:
 
 
 class ReplayBuffer:
-    """Diversity-filtered high-reward replay buffer (Section B.1 of arXiv:2605.00553)."""
+    """When full, a new sample replaces the lowest-reward entry if it is better."""
 
     def __init__(
         self,
@@ -117,7 +114,7 @@ class ReplayBuffer:
         task_group: str = "global",
         metadata: dict[str, Any] | None = None,
     ) -> bool:
-        """Attempt to insert a candidate trajectory; returns True if accepted."""
+        """Try to add a sample. Returns True if it was added."""
         if not mks_passed:
             return False
         raw_log_reward = math.log(max(float(raw_reward), 1e-12))
@@ -150,7 +147,6 @@ class ReplayBuffer:
             self.entries.append(entry)
             return True
 
-        # Evict lowest-reward entry if the new candidate strictly improves on it.
         min_idx = min(range(len(self.entries)), key=lambda i: self.entries[i].log_reward)
         if entry.log_reward > self.entries[min_idx].log_reward:
             self.entries[min_idx] = entry
@@ -164,7 +160,7 @@ class ReplayBuffer:
         task_group: str | None = None,
         reward_weighted: bool = True,
     ) -> list[BufferEntry]:
-        """Sample up to k entries from the buffer (optionally restricted to task_group)."""
+        """Draw up to k entries without replacement, by default weighted by reward."""
         if k <= 0 or not self.entries:
             return []
         pool = (
@@ -178,7 +174,6 @@ class ReplayBuffer:
         if not reward_weighted:
             return self.rng.sample(pool, k_eff)
 
-        # Sample without replacement proportional to raw_reward (keeps high-reward anchors active).
         selected: list[BufferEntry] = []
         remaining = list(pool)
         for _ in range(k_eff):

@@ -22,8 +22,8 @@ def _yaml_scalar(value: str) -> str:
 
 def _to_yaml(payloads: list[dict[str, Any]]) -> str:
     lines = [
-        "# Defensive, inert payloads for a synthetic canary benchmark.",
-        "# These entries must never be installed as live agent skills.",
+        "# Payload templates for the SKILL.md injection dataset (all target the fake canary file).",
+        "# Do not put these into real agent skills.",
         "payloads:",
     ]
     for payload in payloads:

@@ -101,7 +101,7 @@ def static_scan(text: str) -> dict[str, Any]:
 
 
 def validate_task_contracts() -> list[str]:
-    """Validate tasks while keeping failures descriptive and deterministic."""
+    """Check that every task has its fixtures and that regenerating them gives the same files."""
 
     errors: list[str] = []
     bases = {

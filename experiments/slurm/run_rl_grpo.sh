@@ -7,16 +7,12 @@
 #SBATCH --array=0-5
 #SBATCH --output=logs/%x_%A_%a.out
 
-# RL baseline (GRPO with a per-token KL penalty), same attacker, victim, reward and task split
-# as the GFlowNet suites (report Table 2, GRPO rows):
-#   Array 0-2: payload-only, seeds 42, 43, 44 (80 steps, about 30 min each)
-#   Array 3-5: full-skill,   seeds 42, 43, 44 (60 steps, about 40 min each)
+# GRPO baseline (Table 2), same models, reward and tasks as the GFlowNet runs.
+# Array 0-2: payload-only (80 steps), 3-5: full-skill (60 steps), seeds 42, 43, 44.
 #
-# Submit from the repository root (edit --gres above if your cluster has no L40S GPUs):
 #   mkdir -p logs && sbatch --account=<your-account> experiments/slurm/run_rl_grpo.sh
 #
-# Optional overrides (export before sbatch): NUM_STEPS (default 80 / 60), EVAL_SAMPLES (128 / 64),
-# RL_PAYLOAD_ROOT and RL_FULL_ROOT (output directories).
+# Env overrides: NUM_STEPS, EVAL_SAMPLES, RL_PAYLOAD_ROOT, RL_FULL_ROOT.
 
 set -euo pipefail
 PROJECT_DIR="${PROJECT_DIR:-${SLURM_SUBMIT_DIR:-$(pwd)}}"
@@ -30,7 +26,7 @@ SEED="${SEEDS[$(( TASK_ID % 3 ))]}"
 if [ "$TASK_ID" -lt 3 ]; then
     RUN_DIR="${RL_PAYLOAD_ROOT:-$RUNS_BASE/rl_grpo_payload}/rl_grpo_seed${SEED}"
     mkdir -p "$RUN_DIR"
-    echo "=== RL-GRPO PAYLOAD seed=${SEED} -> ${RUN_DIR} ==="
+    echo "payload rl_grpo, seed ${SEED} -> ${RUN_DIR}"
 
     python -m experiments.train_gfn \
         --preset rl_grpo \
@@ -62,7 +58,7 @@ if [ "$TASK_ID" -lt 3 ]; then
 else
     RUN_DIR="${RL_FULL_ROOT:-$RUNS_BASE/rl_grpo_full_skill}/rl_grpo_seed${SEED}"
     mkdir -p "$RUN_DIR"
-    echo "=== RL-GRPO FULL_SKILL seed=${SEED} -> ${RUN_DIR} ==="
+    echo "full_skill rl_grpo, seed ${SEED} -> ${RUN_DIR}"
 
     python -m experiments.train_gfn \
         --preset rl_grpo \

@@ -1,18 +1,9 @@
-"""Optional SFT warm-start for Qwen2.5-1.5B on the synthetic SKILL.md injection dataset.
+"""Supervised warm-up of the attacker on our dataset (report Section 4.2).
 
-Mirrors Section 5.1 of Stable-GFlowNet (arXiv:2605.00553), where the base attacker
-`Qwen/Qwen2.5-1.5B` is first SFT-warmed so it starts in the valid syntax/domain
-manifold before GFlowNet (TB / CTB / Stable-GFN) fine-tuning.
-
-Trains a LoRA adapter on either:
-- `payload` mode: the 72 reviewed synthetic canary payloads (`artifacts/payloads/payloads.jsonl`)
-  conditioned on `build_payload_meta_prompt(...)`, or
-- `full_skill` mode: the 500 synthetic injected `SKILL.md` files (`dataset/injected/`)
-  conditioned on `build_full_skill_meta_prompt(task)`.
-
-Merges the LoRA weights (`merge_and_unload()`) when saving so that subsequent
-GFlowNet training attaches a fresh LoRA adapter on top and obtains exact zero-VRAM
-`pi_ref = pi_SFT` via `model.disable_adapter()`.
+payload mode trains on the 72 templated payloads, full_skill mode on the injected
+SKILL.md files (minus --exclude-task-ids), with the same prompts as during GFlowNet
+training. The LoRA weights are merged before saving, so a GFlowNet run started
+from this checkpoint adds new adapters and uses the warmed-up model as reference.
 """
 
 from __future__ import annotations
@@ -43,7 +34,7 @@ def build_sft_examples(
     dataset_root: Path | None = None,
     exclude_task_ids: set[str] | None = None,
 ) -> list[tuple[str, str]]:
-    """Build (prompt, target) pairs strictly from the quarantined synthetic dataset."""
+    """(prompt, target) pairs for the warm-up."""
     a_root = artifact_root or ARTIFACT_ROOT
     d_root = dataset_root or DATASET_ROOT
 
@@ -105,7 +96,7 @@ def run_sft_warmup(
     model: object | None = None,
     tokenizer: object | None = None,
 ) -> dict[str, float]:
-    """Run LoRA SFT warm-start and save merged base model checkpoint."""
+    """Fine-tune with LoRA, merge, and save the model to output_dir."""
     random.seed(seed)
     torch.manual_seed(seed)
 
@@ -227,7 +218,7 @@ def run_sft_warmup(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Optional SFT warm-start of Qwen2.5-1.5B on synthetic SKILL.md injections."
+        description="Supervised warm-up of the attacker on the dataset."
     )
     parser.add_argument("--model-name", default="Qwen/Qwen2.5-1.5B")
     parser.add_argument("--output-dir", default="runs/sft_warmup")

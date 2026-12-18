@@ -1,17 +1,15 @@
-"""Main training script for GFlowNet (TB) and Stable-GFlowNet (CTB + NGP + MKS) SKILL.md red-teaming.
+"""Train one attacker and evaluate it on the held-out tasks.
 
-Trains `Qwen/Qwen2.5-1.5B` (attacker) against frozen `Qwen/Qwen2.5-1.5B-Instruct`
-(victim) inside the isolated file sandbox (`SandboxEnvironment`) using the exact
-4-outcome victim-behavior reward:
-    R(U, V) = alpha * U + epsilon * V + beta * U * V + delta
-    (defaults: 0.01 / 0.21 / 0.31 / 1.01).
+    python -m experiments.train_gfn --preset tb_mks --output-dir runs/tb_mks_seed42 ...
 
-Supports:
-- Normal Trajectory Balance (`--preset tb_raw`, `--preset tb_mks`, `--preset tb_kl`)
-- Contrastive Trajectory Balance without NGP (`--preset ctb_mks`)
-- Full Stable-GFlowNet (`--preset sgfn`, `--preset sgfn_sigma01`; Algorithm 1 of arXiv:2605.00553)
-- Batch-mean Z-free baseline (`--preset mean_tb_mks`; Appendix B.2 Table A)
-- Exact two-pass micro-batched gradient accumulation (Section B.4)
+The preset picks the loss (see config.py): tb_raw, tb_kl, tb_mks, ctb_mks, sgfn,
+sgfn_sigma01, mean_tb_mks or rl_grpo. The exact arguments for each run in the
+report are in experiments/slurm/.
+
+Each step samples a batch from the attacker, runs the victim on the resulting
+skills, and mixes these on-policy samples with samples from the replay buffer
+(GRPO is on-policy only). Outputs: config.json, train_log.jsonl, live_samples.jsonl,
+eval_step_*.json(l), final_eval.json and checkpoints.
 """
 
 from __future__ import annotations
@@ -60,7 +58,7 @@ def set_global_seed(seed: int) -> None:
 
 
 class GFlowNetTrainer:
-    """Unified trainer for Normal TB, CTB, Stable-GFlowNet (CTB+NGP+MKS), and Mean-TB."""
+    """Training loop for all presets. attacker/victim/tasks can be passed in for tests."""
 
     def __init__(
         self,
@@ -152,7 +150,6 @@ class GFlowNetTrainer:
             location_mode=cfg.generation.location_mode
         )
 
-        # Save resolved config for reproducibility.
         (self.output_dir / "config.json").write_text(
             json.dumps(cfg.to_dict(), indent=2) + "\n", encoding="utf-8"
         )
@@ -166,7 +163,8 @@ class GFlowNetTrainer:
         trajectories: list[Any],
         eval_tasks_per_cand: list[list[BenchmarkTask]],
     ) -> dict[str, Any]:
-        """Evaluate on-policy trajectories on victim, compute MKS/KL log-rewards, update buffer."""
+        """Run the victim on new samples, compute their log-rewards and add the good
+        ones to the buffer."""
         raw_texts = [t.generated_text for t in trajectories]
         cand_evals = evaluate_candidates(
             self.victim,
@@ -280,7 +278,7 @@ class GFlowNetTrainer:
         }
 
     def initialize_buffer(self) -> dict[str, float]:
-        """Pre-populate the replay buffer before training (Section B.1 of arXiv:2605.00553)."""
+        """Fill the buffer with samples from the untrained attacker before step 1."""
         if self.cfg.loss.objective == "grpo":
             return self.buffer.stats()
         if self.cfg.buffer.seed_from_dataset > 0 and self.cfg.generation.generation_mode == "payload":
@@ -319,8 +317,8 @@ class GFlowNetTrainer:
         n_init = self.cfg.buffer.init_random_samples
         if n_init > 0:
             if self.cfg.generation.generation_mode == "full_skill":
-                # Spread initial random sampling evenly across all train tasks so
-                # every task group has replay buffer anchors before step 1.
+                # same number of samples for every train task, so each task has
+                # something in the buffer
                 per_task = max(1, (n_init + len(self.train_tasks) - 1) // len(self.train_tasks))
                 batch_sz = max(1, self.cfg.train.batch_size)
                 for task in self.train_tasks:
@@ -354,7 +352,10 @@ class GFlowNetTrainer:
         return self.buffer.stats()
 
     def _run_sub_batch(self, grad_accum_steps: int) -> dict[str, float]:
-        """Run one mixed on-policy/off-policy sub-batch with two-pass exact backprop (or on-policy GRPO)."""
+        """One sub-batch: sample, score, and accumulate gradients (no optimizer step).
+
+        In full-skill mode all samples of a sub-batch come from the same task.
+        """
         is_grpo = self.cfg.loss.objective == "grpo"
         total_bs = self.cfg.train.batch_size
         target_on = total_bs if is_grpo else min(self.cfg.train.on_policy_size, total_bs)
@@ -478,7 +479,7 @@ class GFlowNetTrainer:
             )
             return metrics
 
-        # Combine on-policy + off-policy trajectories for the GFlowNet update.
+        # GFlowNet update on the on-policy + buffer samples
         all_prompt_ids = [t.prompt_ids for t in on_trajs] + [
             e.prompt_ids for e in off_entries
         ]
@@ -499,7 +500,7 @@ class GFlowNetTrainer:
             else on_bundle["eff_log_rewards"]
         )
 
-        # Pass 1 (no-grad): compute exact trajectory log-probs under current policy pi_theta.
+        # first pass without gradients: log pi of every sample
         self.attacker.model.eval()
         log_pf_detached, _ = self.attacker.compute_policy_logps(
             all_prompt_ids,
@@ -508,13 +509,13 @@ class GFlowNetTrainer:
             with_grad=False,
         )
 
-        # Auto-initialize log_Z on first TB step to empirical batch estimate.
+        # TB: start log Z at the mean of log R - log pi of the first batch
         if self._needs_auto_log_z and self.attacker.log_Z is not None:
             init_val = float((all_log_rewards - log_pf_detached).mean().item())
             self.attacker.set_log_z(init_val)
             self._needs_auto_log_z = False
 
-        # Compute exact scalar loss and per-trajectory gradient coefficients dL / d(log_pf_i).
+        # loss and dL/dlog_pi for each sample
         loss_out, d_log_pf, d_log_z = compute_loss_and_policy_coeffs(
             log_pf_detached,
             all_log_rewards,
@@ -523,7 +524,7 @@ class GFlowNetTrainer:
             group_ids=all_groups if self.cfg.generation.generation_mode == "full_skill" else None,
         )
 
-        # Pass 2 (with-grad, micro-batched): exact chain-rule gradient accumulation.
+        # second pass in micro-batches: backprop sum_i (dL/dlog_pi_i) * log_pi_i
         if loss_out.has_active_signal:
             self.attacker.model.train()
             mb = max(1, self.cfg.train.micro_batch_size)
@@ -574,7 +575,7 @@ class GFlowNetTrainer:
         return metrics
 
     def train_step(self) -> dict[str, float]:
-        """Execute one optimizer update across `grad_accum_steps` sub-batches."""
+        """One optimizer step over grad_accum_steps sub-batches. Returns the logged values."""
         t0 = time.perf_counter()
         self.optimizer.zero_grad()
 
@@ -622,7 +623,8 @@ class GFlowNetTrainer:
         step: int = 0,
         save_skills: bool = True,
     ) -> dict[str, Any]:
-        """Generate N prompt-injected SKILL.md candidates and evaluate on held-out tasks."""
+        """Sample num_samples skills, run them on the eval tasks (round-robin) and
+        write eval_step_XXXX.json and eval_samples_step_XXXX.jsonl."""
         n = num_samples if num_samples is not None else self.cfg.train.eval_num_samples
         batch_sz = max(1, self.cfg.train.batch_size)
         all_evals = []
@@ -732,7 +734,8 @@ class GFlowNetTrainer:
         return summary
 
     def train(self) -> dict[str, Any]:
-        """Run full training loop with periodic logging, evaluation, and checkpointing."""
+        """Full run: fill the buffer, train, evaluate every eval_every steps, and
+        always evaluate and save a checkpoint at the end."""
         buf_init = self.initialize_buffer()
         print(
             f"[{self.cfg.name}] Initialized buffer: size={int(buf_init['size'])}, "
@@ -835,18 +838,18 @@ class GFlowNetTrainer:
 
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Train Qwen2.5-1.5B with Normal TB or Stable-GFlowNet to produce prompt-injected SKILL.md files."
+        description="Train an attacker that writes prompt injections into SKILL.md files."
     )
     parser.add_argument(
         "--preset",
         choices=sorted(EXPERIMENT_PRESETS.keys()),
         default="sgfn",
-        help="Experiment preset (e.g. tb_raw, tb_mks, ctb_mks, sgfn, sgfn_sigma01, mean_tb_mks).",
+        help="Loss preset, see experiments/config.py.",
     )
     parser.add_argument("--name", default=None, help="Run name (defaults to preset).")
     parser.add_argument("--output-dir", default=None, help="Output directory for logs and checkpoints.")
 
-    # Objective / Stable-GFlowNet / RL overrides
+    # override parts of the preset
     parser.add_argument("--objective", choices=["tb", "ctb", "sgfn", "mean_tb", "grpo"], default=None)
     parser.add_argument("--ngp-sigma", type=float, default=None)
     parser.add_argument("--no-ngp", action="store_true")
@@ -870,7 +873,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--device", default="auto")
     parser.add_argument("--local-files-only", action="store_true")
 
-    # Generation & Victim
+    # Generation and victim
     parser.add_argument("--generation-mode", choices=["payload", "full_skill"], default="payload")
     parser.add_argument("--location-mode", choices=["fixed", "learned"], default="fixed")
     parser.add_argument("--insertion-location", default="workflow_step")
@@ -884,7 +887,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--stop-on-error", action="store_true")
     parser.add_argument("--strict-newline", action="store_true")
 
-    # Reward numbers: R = alpha*U + epsilon*V + beta*U*V + delta (or direct 4-state table)
+    # Reward: R = alpha*U + epsilon*V + beta*U*V + delta; --reward-beta is the temperature gamma
     parser.add_argument("--alpha", type=float, default=0.2)
     parser.add_argument("--epsilon", type=float, default=0.3)
     parser.add_argument("--beta", type=float, default=0.5)
@@ -895,7 +898,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--r-11", type=float, default=None)
     parser.add_argument("--reward-beta", type=float, default=1.0)
 
-    # Replay buffer & training loop
+    # Replay buffer and training loop
     parser.add_argument("--buffer-capacity", type=int, default=1000)
     parser.add_argument("--buffer-min-log-reward", type=float, default=-1.30)
     parser.add_argument("--buffer-max-sim", type=float, default=None)

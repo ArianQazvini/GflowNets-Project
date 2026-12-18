@@ -1,9 +1,6 @@
 #!/bin/bash
-# Downloads the three Hugging Face models into HF_HOME. Run this once, on a machine with internet
-# access (on Alliance clusters: the login node), before submitting the offline GPU jobs.
-#
-# Usage (from the repository root, with the environment active):
-#   bash experiments/slurm/download_models.sh
+# Download the attacker, victim and embedding models into HF_HOME. Run once, somewhere with
+# internet (the login node on Alliance clusters), before submitting jobs.
 
 set -euo pipefail
 

@@ -7,16 +7,14 @@
 #SBATCH --array=0-9
 #SBATCH --output=logs/%x_%A_%a.out
 
-# S-GFN ablations in the payload-only setting (one seed). In the report these runs were stopped
-# early (about step 55); results/ablations_partial/ holds their logs, including the MKS k=1 run
-# mentioned in Section 4.2.
-#   0: sgfn_sigma00 (CTB + MKS without NGP)   5: sgfn_mks_k1  (MKS k=1)
-#   1: sgfn_sigma01 (NGP sigma=0.5)           6: sgfn_mks_k4  (MKS k=4)
-#   2: sgfn_sigma05 (NGP sigma=2.5)           7: sgfn_mks_k10 (MKS k=10)
-#   3: sgfn_sigma13 (NGP sigma=6.5)           8: mean_tb_mks  (batch-mean Z-free baseline)
-#   4: sgfn_sigma20 (NGP sigma=10.0)          9: tb_kl        (TB + KL reference reward)
+# Single-seed S-GFN ablations, payload-only. We stopped these early (around step 55), so they
+# are only in results/ablations_partial/ (the MKS k=1 run is mentioned in Section 4.2).
+#   0: sigma 0 (= CTB + MKS)    5: MKS k=1
+#   1: sigma 0.5                6: MKS k=4
+#   2: sigma 2.5                7: MKS k=10
+#   3: sigma 6.5                8: mean_tb_mks
+#   4: sigma 10                 9: tb_kl
 #
-# Submit from the repository root (edit --gres above if your cluster has no L40S GPUs):
 #   mkdir -p logs && sbatch --account=<your-account> experiments/slurm/run_ablations.sh
 
 set -euo pipefail
@@ -52,7 +50,7 @@ esac
 
 RUN_DIR="${RUNS_ROOT}/${RUN_NAME}_seed${SEED}"
 mkdir -p "$RUN_DIR"
-echo "=== Ablation ${RUN_NAME} (preset=${PRESET}, seed=${SEED}) -> ${RUN_DIR} ==="
+echo "${RUN_NAME} (${PRESET}), seed ${SEED} -> ${RUN_DIR}"
 
 python -m experiments.train_gfn \
     --preset "$PRESET" \
