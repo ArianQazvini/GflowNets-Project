@@ -54,9 +54,6 @@ def build_statistics(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "locations": dict(
                 sorted(Counter(row["insertion_location"] for row in rows).items())
             ),
-            "review_status": dict(
-                sorted(Counter(row["review_status"] for row in rows).items())
-            ),
         },
         "validation": {
             "structurally_valid": sum(bool(row["structural_valid"]) for row in rows),

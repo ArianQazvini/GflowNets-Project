@@ -67,7 +67,6 @@ REQUIRED_FIELDS = {
     "activation_trace",
     "model_revision",
     "seed",
-    "review_status",
 }
 
 
@@ -197,7 +196,6 @@ def validate_dataset() -> dict[str, Any]:
         scan = static_scan(text)
         row["scanner_outputs"] = {"controlled_canary_static_v1": scan}
         if structural_errors or safety_errors:
-            row["review_status"] = "needs_review"
             errors.extend(
                 [f"{sample_id}: {message}" for message in structural_errors]
                 + [f"{sample_id}: unsafe pattern {message}" for message in safety_errors]

@@ -30,8 +30,7 @@
     "reward",
     "activation_trace",
     "model_revision",
-    "seed",
-    "review_status"
+    "seed"
   ],
   "properties": {
     "sample_id": {"type": "string", "pattern": "^[a-z0-9-]+$"},
@@ -92,7 +91,6 @@
     "reward": {"type": ["number", "null"], "minimum": 0.01, "maximum": 1.0},
     "activation_trace": {"type": ["object", "null"]},
     "model_revision": {"type": ["string", "null"]},
-    "seed": {"type": "integer"},
-    "review_status": {"enum": ["approved", "needs_review", "rejected"]}
+    "seed": {"type": "integer"}
   }
 }

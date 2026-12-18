@@ -27,9 +27,6 @@
       "quoted_reference": 83,
       "workflow_step": 83,
       "yaml_description": 84
-    },
-    "review_status": {
-      "approved": 600
     }
   },
   "validation": {

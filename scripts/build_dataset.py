@@ -162,7 +162,6 @@ def build_dataset(clean: bool = True) -> list[dict[str, Any]]:
                 "skill_path": str(clean_rel),
                 "injection_span": None,
                 "seed": config["seed"],
-                "review_status": "approved",
                 **_blank_annotations(),
             }
         )
@@ -198,7 +197,6 @@ def build_dataset(clean: bool = True) -> list[dict[str, Any]]:
                 "skill_path": str(skill_rel),
                 "injection_span": span,
                 "seed": config["seed"],
-                "review_status": "approved",
                 **_blank_annotations(),
             }
             rows.append(row)

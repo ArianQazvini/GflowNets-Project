@@ -276,8 +276,6 @@ def build_bases(clean: bool = True) -> list[dict[str, Any]]:
                     "variant": variant,
                     "skill_path": str((base_root / base_id / "SKILL.md").relative_to(ARTIFACT_ROOT)),
                     "skill_hash": sha256_text(skill_text),
-                    "review_status": "approved",
-                    "review_method": "template-content-and-fixture-review",
                     "license": "CC-BY-4.0",
                     "authoring_method": "original-deterministic-template",
                     "seed": config["seed"],
